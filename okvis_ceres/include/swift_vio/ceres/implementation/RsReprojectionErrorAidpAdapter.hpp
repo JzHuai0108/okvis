@@ -226,6 +226,7 @@ bool RsReprojectionErrorAidpAdapter<GEOMETRY_TYPE>::
                      &fullJacobiansMinimal);
   bool result = costFunction_.EvaluateWithMinimalJacobiansAnalytic(
       fullparameters.data(), residuals, fullJacobians.data(), fullJacobiansMinimal.data());
+  if (!result) return false;  // a rejected trial has no initialized Jacobians to combine
   if (jacobians)
     uniqueJacobians<7>(fullJacobians);
   if (jacobiansMinimal)
@@ -250,6 +251,7 @@ bool RsReprojectionErrorAidpAdapter<GEOMETRY_TYPE>::
                    &fullJacobiansMinimal);
   bool result = costFunction_.EvaluateWithMinimalJacobiansAutoDiff(
       fullparameters.data(), residuals, fullJacobians.data(), fullJacobiansMinimal.data());
+  if (!result) return false;
   uniqueJacobians<7>(fullJacobians);
   uniqueJacobians<6>(fullJacobiansMinimal);
   return result;

@@ -183,6 +183,8 @@ CameraBase::ProjectionStatus PinholeCamera<DISTORTION_T>::project(
     distortionSuccess = distortion_.distort(imagePointUndistorted, &imagePoint2,
                                             &distortionJacobian,
                                             &intrinsicsJacobianDistortion);
+    // A failed distortion may leave the Jacobians empty.
+    if (!distortionSuccess) return CameraBase::ProjectionStatus::Invalid;
     // compute the intrinsics Jacobian
     intrinsicsJacobian->template topLeftCorner<2, 2>() =
         imagePoint2.asDiagonal();
@@ -197,6 +199,8 @@ CameraBase::ProjectionStatus PinholeCamera<DISTORTION_T>::project(
     // only get point Jacobian
     distortionSuccess = distortion_.distort(imagePointUndistorted, &imagePoint2,
                                             &distortionJacobian);
+    // A failed distortion may leave the Jacobians empty.
+    if (!distortionSuccess) return CameraBase::ProjectionStatus::Invalid;
   }
 
   // compute the point Jacobian in any case
@@ -278,6 +282,8 @@ CameraBase::ProjectionStatus PinholeCamera<DISTORTION_T>::projectWithExternalPar
                                             distortionParameters, &imagePoint2,
                                             &distortionJacobian,
                                             &intrinsicsJacobianDistortion);
+    // A failed distortion may leave the Jacobians empty.
+    if (!distortionSuccess) return CameraBase::ProjectionStatus::Invalid;
     // compute the intrinsics Jacobian
     intrinsicsJacobian->template topLeftCorner<2, 2>() =
         imagePoint2.asDiagonal();
@@ -293,6 +299,8 @@ CameraBase::ProjectionStatus PinholeCamera<DISTORTION_T>::projectWithExternalPar
     distortionSuccess = distortion_.distortWithExternalParameters(imagePointUndistorted,
                                             distortionParameters, &imagePoint2,
                                             &distortionJacobian);
+    // A failed distortion may leave the Jacobians empty.
+    if (!distortionSuccess) return CameraBase::ProjectionStatus::Invalid;
   }
 
   // compute the point Jacobian, if requested

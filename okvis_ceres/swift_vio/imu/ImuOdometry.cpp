@@ -135,7 +135,7 @@ int ImuOdometry::propagation(
   Eigen::Matrix3d invTgsa = iem.invTgsa();
 
   for (okvis::ImuMeasurementDeque::const_iterator it = imuMeasurements.begin();
-       it != imuMeasurements.end(); ++it) {
+       it + 1 != imuMeasurements.end(); ++it) {
     Eigen::Vector3d omega_S_0 = it->measurement.gyroscopes;
     Eigen::Vector3d acc_S_0 = it->measurement.accelerometers;
     // access out of range element won't happen becsuse the loop breaks once
@@ -155,7 +155,9 @@ int ImuOdometry::propagation(
       double interval = (nexttime - it->timeStamp).toSec();
       nexttime = t_end;
       dt = (nexttime - time).toSec();
-      const double r = dt / interval;
+      // Interpolate at the clipped endpoint, even when the start is
+      // inside this same sampling interval.
+      const double r = (nexttime - it->timeStamp).toSec() / interval;
       omega_S_1 = ((1.0 - r) * omega_S_0 + r * omega_S_1).eval();
       acc_S_1 = ((1.0 - r) * acc_S_0 + r * acc_S_1).eval();
     }
@@ -549,7 +551,7 @@ int ImuOdometry::propagation(
   iem.setInitialStateAndCov(T_WS, v_WS, g_W, P_delta);
 
   for (okvis::ImuMeasurementDeque::const_iterator it = imuMeasurements.begin();
-       it != imuMeasurements.end(); ++it) {
+       it + 1 != imuMeasurements.end(); ++it) {
     Eigen::Vector3d omega_S_0 = it->measurement.gyroscopes;
     Eigen::Vector3d acc_S_0 = it->measurement.accelerometers;
     // access out of range element won't happen becsuse the loop breaks once
@@ -569,7 +571,9 @@ int ImuOdometry::propagation(
       double interval = (nexttime - it->timeStamp).toSec();
       nexttime = t_end;
       dt = (nexttime - time).toSec();
-      const double r = dt / interval;
+      // Interpolate at the clipped endpoint, even when the start is
+      // inside this same sampling interval.
+      const double r = (nexttime - it->timeStamp).toSec() / interval;
       omega_S_1 = ((1.0 - r) * omega_S_0 + r * omega_S_1).eval();
       acc_S_1 = ((1.0 - r) * acc_S_0 + r * acc_S_1).eval();
     }
@@ -722,7 +726,7 @@ int ImuOdometry::propagationRightInvariantError(
   int i = 0;
 
   for (okvis::ImuMeasurementDeque::const_iterator it = imuMeasurements.begin();
-       it != imuMeasurements.end(); ++it) {
+       it + 1 != imuMeasurements.end(); ++it) {
     Eigen::Vector3d omega_S_0 = it->measurement.gyroscopes;
     Eigen::Vector3d acc_S_0 = it->measurement.accelerometers;
     // access out of range element won't happen becsuse the loop breaks once
@@ -742,7 +746,9 @@ int ImuOdometry::propagationRightInvariantError(
       double interval = (nexttime - it->timeStamp).toSec();
       nexttime = t_end;
       dt = (nexttime - time).toSec();
-      const double r = dt / interval;
+      // Interpolate at the clipped endpoint, even when the start is
+      // inside this same sampling interval.
+      const double r = (nexttime - it->timeStamp).toSec() / interval;
       omega_S_1 = ((1.0 - r) * omega_S_0 + r * omega_S_1).eval();
       acc_S_1 = ((1.0 - r) * acc_S_0 + r * acc_S_1).eval();
     }
@@ -933,7 +939,7 @@ int ImuOdometry::propagationBackward(
 
   for (okvis::ImuMeasurementDeque::const_reverse_iterator it =
            imuMeasurements.rbegin();
-       it != imuMeasurements.rend(); ++it) {
+       it + 1 != imuMeasurements.rend(); ++it) {
     Eigen::Vector3d omega_S_0 = it->measurement.gyroscopes;
     Eigen::Vector3d acc_S_0 = it->measurement.accelerometers;
     // access out of range element won't happen becsuse the loop breaks once
@@ -953,7 +959,9 @@ int ImuOdometry::propagationBackward(
       double interval = (nexttime - it->timeStamp).toSec();
       nexttime = t_end;
       dt = (nexttime - time).toSec();
-      const double r = dt / interval;
+      // Interpolate at the clipped endpoint, even when the start is
+      // inside this same sampling interval.
+      const double r = (nexttime - it->timeStamp).toSec() / interval;
       omega_S_1 = ((1.0 - r) * omega_S_0 + r * omega_S_1).eval();
       acc_S_1 = ((1.0 - r) * acc_S_0 + r * acc_S_1).eval();
     }

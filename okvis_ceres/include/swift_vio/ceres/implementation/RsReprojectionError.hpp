@@ -538,12 +538,14 @@ operator()(const Scalar* const T_WB, const Scalar* const php_W,
       Eigen::Map<const Eigen::Matrix<Scalar, 6, 1>>(speedAndBiases + 3);
   Eigen::Map<const Eigen::Matrix<Scalar, 3, 1>> gravityDirection(unitgW);
 
-  Scalar t_start = (Scalar)rsre_.stateEpoch_.toSec();
-  Scalar t_end = t_start + relativeFeatureTime;
+  // Keep sub-frame times relative: Unix epoch doubles lose sub-microsecond
+  // precision before Jet derivatives or interpolation can be evaluated.
+  Scalar t_start = Scalar(0);
+  Scalar t_end = relativeFeatureTime;
   swift_vio::GenericImuMeasurementDeque<Scalar> imuMeasurements;
   for (size_t jack = 0; jack < rsre_.imuMeasCanopy_->size(); ++jack) {
     swift_vio::GenericImuMeasurement<Scalar> imuMeas(
-        (Scalar)(rsre_.imuMeasCanopy_->at(jack).timeStamp.toSec()),
+        (Scalar)((rsre_.imuMeasCanopy_->at(jack).timeStamp - rsre_.stateEpoch_).toSec()),
         rsre_.imuMeasCanopy_->at(jack).measurement.gyroscopes.template cast<Scalar>(),
         rsre_.imuMeasCanopy_->at(jack).measurement.accelerometers.template cast<Scalar>());
     imuMeasurements.push_back(imuMeas);
@@ -556,6 +558,18 @@ operator()(const Scalar* const T_WB, const Scalar* const php_W,
   } else if (relativeFeatureTime <= Scalar(-5e-8)) {
     swift_vio::ode::predictStatesBackward(imuMeasurements, gW, pairT_WB,
                                           speed, bgBa, t_start, t_end);
+  } else {
+    // Identity propagation at dt=0 still has a nonzero time derivative.
+    // Preserve it instead of dropping all td/tr derivatives in this branch.
+    okvis::ImuMeasurement reading;
+    swift_vio::ode::interpolateInertialData(*rsre_.imuMeasCanopy_, rsre_.stateEpoch_, reading);
+    Eigen::Matrix<Scalar, 3, 1> omega = reading.measurement.gyroscopes.template cast<Scalar>() - bgBa.template head<3>();
+    pairT_WB.first += speed * relativeFeatureTime;
+    Eigen::Quaternion<Scalar> dq(Scalar(1),
+        Scalar(0.5) * omega.x() * relativeFeatureTime,
+        Scalar(0.5) * omega.y() * relativeFeatureTime,
+        Scalar(0.5) * omega.z() * relativeFeatureTime);
+    pairT_WB.second = (pairT_WB.second * dq).normalized();
   }
 
   q_WB = pairT_WB.second;

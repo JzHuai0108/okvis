@@ -36,7 +36,7 @@ int predictStates(
   Scalar nexttime;
   for (typename GenericImuMeasurementDeque<Scalar>::const_iterator it =
            imuMeasurements.begin();
-       it != imuMeasurements.end(); ++it) {
+       it + 1 != imuMeasurements.end(); ++it) {
 
     Eigen::Matrix<Scalar, 3, 1> omega_S_0 = it->template gyroscopes;
     Eigen::Matrix<Scalar, 3, 1> acc_S_0 = it->template accelerometers;
@@ -50,13 +50,13 @@ int predictStates(
       nexttime = (it + 1)->timeStamp;
     Scalar dt = nexttime - time;
 
-    if (end < nexttime) {
+    if (end <= nexttime) {
       Scalar interval = nexttime - it->timeStamp;
       nexttime = t_end;
       dt = nexttime - time;
       if (dt == 0.0)
         break;
-      const Scalar r = dt / interval;
+      const Scalar r = (nexttime - it->timeStamp) / interval;
       omega_S_1 = ((Scalar(1.0) - r) * omega_S_0 + r * omega_S_1).eval();
       acc_S_1 = ((Scalar(1.0) - r) * acc_S_0 + r * acc_S_1).eval();
     }
@@ -135,7 +135,7 @@ int predictStates(
                            Eigen::aligned_allocator<okvis::Measurement<
                                Eigen::Vector3d>>>::const_iterator it =
            gyroMeasurements.begin();
-       it != gyroMeasurements.end(); ++it) {
+       it + 1 != gyroMeasurements.end(); ++it) {
     Eigen::Matrix<Scalar, 3, 1> omega_S_0 = it->measurement;
     Eigen::Matrix<Scalar, 3, 1> omega_S_1 = (it + 1)->measurement;
     // time delta
@@ -145,13 +145,13 @@ int predictStates(
       nexttime = (it + 1)->timeStamp;
 
     Scalar dt = (Scalar)(nexttime - time).toSec();
-    if (end < nexttime) {
+    if (end <= nexttime) {
       Scalar interval = (Scalar)(nexttime - it->timeStamp).toSec();
       nexttime = t_end;
       dt = (Scalar)(nexttime - time).toSec();
       if (dt == 0.0)
         break;
-      const Scalar r = dt / interval;
+      const Scalar r = Scalar((nexttime - it->timeStamp).toSec()) / interval;
       omega_S_1 = ((Scalar(1.0) - r) * omega_S_0 + r * omega_S_1).eval();
     }
 
@@ -208,7 +208,7 @@ int predictStatesBackward(
   Scalar nexttime;
   for (typename GenericImuMeasurementDeque<Scalar>::const_reverse_iterator it =
            imuMeasurements.rbegin();
-       it != imuMeasurements.rend(); ++it) {
+       it + 1 != imuMeasurements.rend(); ++it) {
 
     Eigen::Matrix<Scalar, 3, 1> omega_S_0 = it->template gyroscopes;
     Eigen::Matrix<Scalar, 3, 1> acc_S_0 = it->template accelerometers;
@@ -222,13 +222,13 @@ int predictStatesBackward(
       nexttime = (it + 1)->timeStamp;
     Scalar dt = nexttime - time;
 
-    if (end > nexttime) {
+    if (end >= nexttime) {
       Scalar interval = nexttime - it->timeStamp;
       nexttime = t_end;
       dt = nexttime - time;
       if (dt == 0.0)
         break;
-      const Scalar r = dt / interval;
+      const Scalar r = (nexttime - it->timeStamp) / interval;
       omega_S_1 = ((Scalar(1.0) - r) * omega_S_0 + r * omega_S_1).eval();
       acc_S_1 = ((Scalar(1.0) - r) * acc_S_0 + r * acc_S_1).eval();
     }
@@ -305,7 +305,7 @@ int predictStates(
   okvis::Time nexttime;
   for (typename okvis::ImuMeasurementDeque::const_iterator it =
            imuMeasurements.begin();
-       it != imuMeasurements.end(); ++it) {
+       it + 1 != imuMeasurements.end(); ++it) {
 
     Eigen::Matrix<Scalar, 3, 1> omega_S_0 = it->measurement.gyroscopes;
     Eigen::Matrix<Scalar, 3, 1> acc_S_0 = it->measurement.accelerometers;
@@ -320,13 +320,13 @@ int predictStates(
 
     Scalar dt = (Scalar)(nexttime - time).toSec();
 
-    if (end < nexttime) {
+    if (end <= nexttime) {
       Scalar interval = (Scalar)(nexttime - it->timeStamp).toSec();
       nexttime = t_end;
       dt = (Scalar)(nexttime - time).toSec();
       if (dt == 0.0)
         break;
-      const Scalar r = dt / interval;
+      const Scalar r = Scalar((nexttime - it->timeStamp).toSec()) / interval;
       omega_S_1 = ((Scalar(1.0) - r) * omega_S_0 + r * omega_S_1).eval();
       acc_S_1 = ((Scalar(1.0) - r) * acc_S_0 + r * acc_S_1).eval();
     }
@@ -409,7 +409,7 @@ int predictStatesBackward(
   okvis::Time nexttime;
   for (typename okvis::ImuMeasurementDeque::const_reverse_iterator it =
            imuMeasurements.rbegin();
-       it != imuMeasurements.rend(); ++it) {
+       it + 1 != imuMeasurements.rend(); ++it) {
 
     Eigen::Matrix<Scalar, 3, 1> omega_S_0 = it->measurement.gyroscopes;
     Eigen::Matrix<Scalar, 3, 1> acc_S_0 = it->measurement.accelerometers;
@@ -423,13 +423,13 @@ int predictStatesBackward(
       nexttime = (it + 1)->timeStamp;
     Scalar dt = (Scalar)(nexttime - time).toSec();
 
-    if (end > nexttime) {
+    if (end >= nexttime) {
       Scalar interval = (Scalar)(nexttime - it->timeStamp).toSec();
       nexttime = t_end;
       dt = (Scalar)(nexttime - time).toSec();
       if (dt == 0.0)
         break;
-      const Scalar r = dt / interval;
+      const Scalar r = Scalar((nexttime - it->timeStamp).toSec()) / interval;
       omega_S_1 = ((Scalar(1.0) - r) * omega_S_0 + r * omega_S_1).eval();
       acc_S_1 = ((Scalar(1.0) - r) * acc_S_0 + r * acc_S_1).eval();
     }
@@ -487,6 +487,8 @@ int predictStatesBackward(
 inline void interpolateInertialData(const okvis::ImuMeasurementDeque &imuMeas,
                                     const okvis::Time &queryTime,
                                     okvis::ImuMeasurement &queryValue) {
+  if (imuMeas.empty() || queryTime < imuMeas.front().timeStamp || queryTime > imuMeas.back().timeStamp)
+    throw std::runtime_error("IMU data do not bracket interpolation query");
   auto iterLeft = imuMeas.begin(), iterRight = imuMeas.end();
   if (iterLeft->timeStamp > queryTime)
     throw std::runtime_error("iterLeft->timeStamp > queryTime: Imu "

@@ -186,6 +186,8 @@ int ImuOdometry::propagation_RungeKutta(
                   ImuModelT::kAugmentedMinDim + kNavStateBiasMinDim> *P_ptr,
     Eigen::Matrix<double, ImuModelT::kAugmentedMinDim + kNavStateBiasMinDim,
                   ImuModelT::kAugmentedMinDim + kNavStateBiasMinDim> *F_tot_ptr) {
+  OKVIS_ASSERT_TRUE(Exception, imuMeasurements.size() >= 2 && finishTime >= startTime,
+                    "Forward RK4 requires ordered endpoints and at least two IMU samples");
   if (imuMeasurements.begin()->timeStamp > startTime) {
     std::cout << "imuMeas begin time and startTime "
               << imuMeasurements.begin()->timeStamp << " " << startTime
@@ -201,63 +203,25 @@ int ImuOdometry::propagation_RungeKutta(
   Eigen::Vector3d p_WS_W = T_WS.r();
   Eigen::Quaterniond q_WS = T_WS.q();
 
-  bool hasStarted = false;
   int numUsedImuMeasurements = 0;
-  auto iterLast = imuMeasurements.end();
-  for (auto iter = imuMeasurements.begin(); iter != imuMeasurements.end();
-       ++iter) {
-    if (iter->timeStamp <= startTime) {
-      iterLast = iter;
-      continue;
-    }
-
-    if (hasStarted == false) {
-      hasStarted = true;
-      if (iter->timeStamp >= finishTime)  // in case the interval of start and
-                                          // finish time is very small
-      {
-        ode::integrateOneStep_RungeKutta(
-            iterLast->measurement.gyroscopes,
-            iterLast->measurement.accelerometers, iter->measurement.gyroscopes,
-            iter->measurement.accelerometers, imuParams.g, imuParams.sigma_g_c,
-            imuParams.sigma_a_c, imuParams.sigma_gw_c, imuParams.sigma_aw_c,
-            (finishTime - startTime).toSec(), p_WS_W, q_WS, speed,
-            iem, P_ptr, F_tot_ptr);
-        ++numUsedImuMeasurements;
-        break;
-      }
-
-      ode::integrateOneStep_RungeKutta(
-          iterLast->measurement.gyroscopes,
-          iterLast->measurement.accelerometers, iter->measurement.gyroscopes,
-          iter->measurement.accelerometers, imuParams.g, imuParams.sigma_g_c,
-          imuParams.sigma_a_c, imuParams.sigma_gw_c, imuParams.sigma_aw_c,
-          (iter->timeStamp - startTime).toSec(), p_WS_W, q_WS, speed,
-          iem, P_ptr, F_tot_ptr);
-
-    } else {
-      if (iter->timeStamp >= finishTime) {
-        ode::integrateOneStep_RungeKutta(
-            iterLast->measurement.gyroscopes,
-            iterLast->measurement.accelerometers, iter->measurement.gyroscopes,
-            iter->measurement.accelerometers, imuParams.g, imuParams.sigma_g_c,
-            imuParams.sigma_a_c, imuParams.sigma_gw_c, imuParams.sigma_aw_c,
-            (finishTime - iterLast->timeStamp).toSec(), p_WS_W, q_WS,
-            speed, iem, P_ptr, F_tot_ptr);
-        ++numUsedImuMeasurements;
-        break;
-      }
-
-      ode::integrateOneStep_RungeKutta(
-          iterLast->measurement.gyroscopes,
-          iterLast->measurement.accelerometers, iter->measurement.gyroscopes,
-          iter->measurement.accelerometers, imuParams.g, imuParams.sigma_g_c,
-          imuParams.sigma_a_c, imuParams.sigma_gw_c, imuParams.sigma_aw_c,
-          (iter->timeStamp - iterLast->timeStamp).toSec(), p_WS_W, q_WS,
-          speed, iem, P_ptr, F_tot_ptr);
-    }
-    iterLast = iter;
+  for (auto left = imuMeasurements.begin(); left + 1 != imuMeasurements.end(); ++left) {
+    auto right = left + 1;
+    okvis::Time begin = std::max(startTime, left->timeStamp);
+    okvis::Time end = std::min(finishTime, right->timeStamp);
+    if (end <= begin) continue;
+    double interval = (right->timeStamp - left->timeStamp).toSec();
+    double u0 = (begin - left->timeStamp).toSec() / interval;
+    double u1 = (end - left->timeStamp).toSec() / interval;
+    Eigen::Vector3d gyro0 = (1-u0)*left->measurement.gyroscopes + u0*right->measurement.gyroscopes;
+    Eigen::Vector3d gyro1 = (1-u1)*left->measurement.gyroscopes + u1*right->measurement.gyroscopes;
+    Eigen::Vector3d acc0 = (1-u0)*left->measurement.accelerometers + u0*right->measurement.accelerometers;
+    Eigen::Vector3d acc1 = (1-u1)*left->measurement.accelerometers + u1*right->measurement.accelerometers;
+    ode::integrateOneStep_RungeKutta(gyro0, acc0, gyro1, acc1,
+        imuParams.g, imuParams.sigma_g_c, imuParams.sigma_a_c,
+        imuParams.sigma_gw_c, imuParams.sigma_aw_c, (end-begin).toSec(),
+        p_WS_W, q_WS, speed, iem, P_ptr, F_tot_ptr);
     ++numUsedImuMeasurements;
+    if (end == finishTime) break;
   }
   T_WS = okvis::kinematics::Transformation(p_WS_W, q_WS);
   return numUsedImuMeasurements;
@@ -269,6 +233,8 @@ int ImuOdometry::propagationBackward_RungeKutta(
     okvis::kinematics::Transformation& T_WS, Eigen::Vector3d &speed,
     const ImuModelT &iem, const okvis::Time& startTime,
     const okvis::Time& finishTime) {
+  OKVIS_ASSERT_TRUE(Exception, imuMeasurements.size() >= 2 && startTime >= finishTime,
+                    "Backward RK4 requires ordered endpoints and at least two IMU samples");
   OKVIS_ASSERT_TRUE(
       Exception, imuMeasurements.begin()->timeStamp <= finishTime,
       "Backward: IMU data do not extend to the current estimated epoch");
@@ -279,63 +245,25 @@ int ImuOdometry::propagationBackward_RungeKutta(
   Eigen::Vector3d p_WS_W = T_WS.r();
   Eigen::Quaterniond q_WS = T_WS.q();
 
-  bool hasStarted = false;
   int numUsedImuMeasurements = 0;
-  auto iterLast = imuMeasurements.rend();
-  for (auto iter = imuMeasurements.rbegin(); iter != imuMeasurements.rend();
-       ++iter) {
-    if (iter->timeStamp >= startTime) {
-      iterLast = iter;
-      continue;
-    }
-
-    if (hasStarted == false) {
-      hasStarted = true;
-      if (iter->timeStamp <= finishTime)  // in case the interval of start and
-                                          // finish time is very small
-      {
-        ode::integrateOneStepBackward_RungeKutta(
-            iter->measurement.gyroscopes, iter->measurement.accelerometers,
-            iterLast->measurement.gyroscopes,
-            iterLast->measurement.accelerometers, imuParams.g,
-            imuParams.sigma_g_c, imuParams.sigma_a_c, imuParams.sigma_gw_c,
-            imuParams.sigma_aw_c, (startTime - finishTime).toSec(), p_WS_W,
-            q_WS, speed, iem);
-        ++numUsedImuMeasurements;
-        break;
-      }
-
-      ode::integrateOneStepBackward_RungeKutta(
-          iter->measurement.gyroscopes, iter->measurement.accelerometers,
-          iterLast->measurement.gyroscopes,
-          iterLast->measurement.accelerometers, imuParams.g,
-          imuParams.sigma_g_c, imuParams.sigma_a_c, imuParams.sigma_gw_c,
-          imuParams.sigma_aw_c, (startTime - iter->timeStamp).toSec(), p_WS_W,
-          q_WS, speed, iem);
-
-    } else {
-      if (iter->timeStamp <= finishTime) {
-        ode::integrateOneStepBackward_RungeKutta(
-            iter->measurement.gyroscopes, iter->measurement.accelerometers,
-            iterLast->measurement.gyroscopes,
-            iterLast->measurement.accelerometers, imuParams.g,
-            imuParams.sigma_g_c, imuParams.sigma_a_c, imuParams.sigma_gw_c,
-            imuParams.sigma_aw_c, (iterLast->timeStamp - finishTime).toSec(),
-            p_WS_W, q_WS, speed, iem);
-        ++numUsedImuMeasurements;
-        break;
-      }
-
-      ode::integrateOneStepBackward_RungeKutta(
-          iter->measurement.gyroscopes, iter->measurement.accelerometers,
-          iterLast->measurement.gyroscopes,
-          iterLast->measurement.accelerometers, imuParams.g,
-          imuParams.sigma_g_c, imuParams.sigma_a_c, imuParams.sigma_gw_c,
-          imuParams.sigma_aw_c, (iterLast->timeStamp - iter->timeStamp).toSec(),
-          p_WS_W, q_WS, speed, iem);
-    }
-    iterLast = iter;
+  for (auto right = imuMeasurements.rbegin(); right + 1 != imuMeasurements.rend(); ++right) {
+    auto left = right + 1;
+    okvis::Time begin = std::max(finishTime, left->timeStamp);
+    okvis::Time end = std::min(startTime, right->timeStamp);
+    if (end <= begin) continue;
+    double interval = (right->timeStamp - left->timeStamp).toSec();
+    double u0 = (begin - left->timeStamp).toSec() / interval;
+    double u1 = (end - left->timeStamp).toSec() / interval;
+    Eigen::Vector3d gyro0 = (1-u0)*left->measurement.gyroscopes + u0*right->measurement.gyroscopes;
+    Eigen::Vector3d gyro1 = (1-u1)*left->measurement.gyroscopes + u1*right->measurement.gyroscopes;
+    Eigen::Vector3d acc0 = (1-u0)*left->measurement.accelerometers + u0*right->measurement.accelerometers;
+    Eigen::Vector3d acc1 = (1-u1)*left->measurement.accelerometers + u1*right->measurement.accelerometers;
+    ode::integrateOneStepBackward_RungeKutta(gyro0, acc0, gyro1, acc1,
+        imuParams.g, imuParams.sigma_g_c, imuParams.sigma_a_c,
+        imuParams.sigma_gw_c, imuParams.sigma_aw_c, (end-begin).toSec(),
+        p_WS_W, q_WS, speed, iem);
     ++numUsedImuMeasurements;
+    if (begin == finishTime) break;
   }
   T_WS = okvis::kinematics::Transformation(p_WS_W, q_WS);
   return numUsedImuMeasurements;
@@ -346,13 +274,21 @@ bool ImuOdometry::interpolateInertialData(
     const okvis::ImuMeasurementDeque& imuMeas, const ImuModelT& iem,
     const okvis::Time& queryTime, okvis::ImuMeasurement& queryValue) {
   OKVIS_ASSERT_GT(Exception, imuMeas.size(), 0u, "not enough imu meas!");
+  OKVIS_ASSERT_TRUE(Exception, !imuMeas.empty(), "Cannot interpolate empty IMU data");
   auto iterLeft = imuMeas.begin(), iterRight = imuMeas.end();
+  auto correctReading = [&]() {
+    const auto raw = queryValue.measurement;
+    iem.correct(raw.gyroscopes, raw.accelerometers,
+                &queryValue.measurement.gyroscopes,
+                &queryValue.measurement.accelerometers);
+  };
   OKVIS_ASSERT_TRUE_DBG(Exception, iterLeft->timeStamp <= queryTime,
                         "Imu measurements has wrong timestamps");
   if (imuMeas.back().timeStamp < queryTime) {
     LOG(WARNING) << "Using the gyro value at " << imuMeas.back().timeStamp
                  << " instead of the requested at " << queryTime;
     queryValue = imuMeas.back();
+    correctReading();
     return false;
   }
   for (auto iter = imuMeas.begin(); iter != imuMeas.end(); ++iter) {
@@ -360,6 +296,7 @@ bool ImuOdometry::interpolateInertialData(
       iterLeft = iter;
     } else if (iter->timeStamp == queryTime) {
       queryValue = *iter;
+      correctReading();
       return true;
     } else {
       iterRight = iter;

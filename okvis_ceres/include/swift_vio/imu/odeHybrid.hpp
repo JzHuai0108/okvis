@@ -209,7 +209,7 @@ __inline__ void integrateOneStep_RungeKutta(
   dq.w() = cos_theta_half;
   // std::cout<<dq.transpose()<<std::endl;
   q_WS2 = q_WS2 * dq;
-  speed2 += k1_speed_dot * 0.5 * dt;
+  speed2 += k2_speed_dot * 0.5 * dt;
 
   Eigen::Vector3d k3_p_WS_W_dot;
   Eigen::Vector4d k3_q_WS_dot;
@@ -396,7 +396,7 @@ __inline__ void integrateOneStepBackward_RungeKutta(
   dq.w() = cos_theta_half;
   // std::cout<<dq.transpose()<<std::endl;
   q_WS2 = q_WS2 * dq;
-  speed2 -= k1_speed_dot * 0.5 * dt;
+  speed2 -= k2_speed_dot * 0.5 * dt;
 
   Eigen::Vector3d k3_p_WS_W_dot;
   Eigen::Vector4d k3_q_WS_dot;

@@ -449,8 +449,12 @@ if(BUILD_APPS)
 endif()
 
 # installation is invoked in the individual modules...
+set(OKVIS_APP_EXPORTS)
+if(TARGET okvis_app_synchronous)
+  list(APPEND OKVIS_APP_EXPORTS okvis_app_synchronous)
+endif()
 export (TARGETS
-    okvis_app_synchronous
+    ${OKVIS_APP_EXPORTS}
     okvis_util
     okvis_kinematics
     okvis_time

@@ -111,6 +111,18 @@ bool RsReprojectionErrorAidp<GEOMETRY_TYPE>::
 
   const okvis::Time t_start = targetStateTime_;
   const okvis::Time t_end = targetStateTime_ + okvis::Duration(relativeFeatureTime);
+  // A trial temporal update may leave the available IMU support. Let Ceres
+  // reject that trial instead of reading past the buffer or extrapolating.
+  if (imuMeasCanopy_->empty() ||
+      imuMeasCanopy_->front().timeStamp > std::min(t_start,t_end) ||
+      imuMeasCanopy_->back().timeStamp < std::max(t_start,t_end)) {
+    LOG_FIRST_N(WARNING, 10) << "Reprojection temporal trial outside IMU support: td=" << cameraTd
+        << " tr=" << readoutTime << " start=" << t_start << " end=" << t_end
+        << " count=" << imuMeasCanopy_->size()
+        << " first=" << (imuMeasCanopy_->empty() ? okvis::Time() : imuMeasCanopy_->front().timeStamp)
+        << " last=" << (imuMeasCanopy_->empty() ? okvis::Time() : imuMeasCanopy_->back().timeStamp);
+    return false;
+  }
   const double wedge = 5e-8;
   if (relativeFeatureTime >= wedge){
     swift_vio::ode::predictStates(*imuMeasCanopy_, imuParameters_->gravity(), pair_T_WBt,
@@ -132,12 +144,25 @@ bool RsReprojectionErrorAidp<GEOMETRY_TYPE>::
   Eigen::Matrix<double, 2, 3> Jh_weighted;
   Eigen::Matrix<double, 2, Eigen::Dynamic> Jpi;
   Eigen::Matrix<double, 2, Eigen::Dynamic> Jpi_weighted;
+  okvis::cameras::CameraBase::ProjectionStatus projectionStatus;
+  // A landmark can leave the calibrated projection domain as the window
+  // moves. Treat it as a saturated visual outlier, just as points behind the
+  // camera below, rather than failing the entire initial Ceres evaluation.
+  const auto invalidProjection = [&]() {
+    LOG_FIRST_N(WARNING, 5) << "Saturated invalid reprojection: point=" << hp_Ct.transpose();
+    Eigen::Map<Eigen::Vector2d> result(residuals);
+    result = squareRootInformation_ * Eigen::Vector2d::Constant(1000.0);
+    if (jacobians != nullptr) setJacobiansZero(jacobians, jacobiansMinimal);
+    return true;
+  };
   if (jacobians != NULL){
-    targetCameraGeometry_->projectWithExternalParameters(hp_Ct.head<3>(), intrinsics, &kp, &Jh, &Jpi);
+    projectionStatus = targetCameraGeometry_->projectWithExternalParameters(hp_Ct.head<3>(), intrinsics, &kp, &Jh, &Jpi);
+    if (projectionStatus == okvis::cameras::CameraBase::ProjectionStatus::Invalid || !kp.allFinite()) return invalidProjection();
     Jh_weighted = squareRootInformation_ * Jh;
     Jpi_weighted = squareRootInformation_ * Jpi;
   } else {
-    targetCameraGeometry_->projectWithExternalParameters(hp_Ct.head<3>(), intrinsics, &kp, &Jh, &Jpi);
+    projectionStatus = targetCameraGeometry_->projectWithExternalParameters(hp_Ct.head<3>(), intrinsics, &kp, &Jh, &Jpi);
+    if (projectionStatus == okvis::cameras::CameraBase::ProjectionStatus::Invalid || !kp.allFinite()) return invalidProjection();
   }
   measurement_t error = kp - measurement_;
 
@@ -189,7 +214,10 @@ bool RsReprojectionErrorAidp<GEOMETRY_TYPE>::
     Eigen::Matrix3d dtheta_dbg = - C_WBt * relativeFeatureTime;
     Eigen::Matrix3d dhC_bg = mtpj.dp_dT(1).topRows<3>().rightCols<3>() * dtheta_dbg;
     Eigen::Matrix<double, 3, 6> dhC_biases;
-    dhC_biases.rightCols<3>().setZero();
+    // The propagated position depends on accelerometer bias even at constant
+    // orientation. This term was previously missing entirely.
+    dhC_biases.rightCols<3>() = mtpj.dp_dT(1).topRows<3>().leftCols<3>() *
+        (-0.5 * relativeFeatureTime * relativeFeatureTime * q_WBt0.toRotationMatrix());
     dhC_biases.leftCols<3>() = dhC_bg;
 
     if (jacobians[0] != NULL)

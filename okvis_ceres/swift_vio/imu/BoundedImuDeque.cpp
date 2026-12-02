@@ -12,6 +12,7 @@ BoundedImuDeque::BoundedImuDeque() {}
 BoundedImuDeque::~BoundedImuDeque() {}
 
 int BoundedImuDeque::push_back(const okvis::ImuMeasurementDeque& imu_segment) {
+  if (imu_segment.empty()) return 0;
   // find the insertion point
   auto iter = std::lower_bound(imu_meas_.begin(), imu_meas_.end(),
                                imu_segment.front(), cmp);
@@ -38,11 +39,11 @@ int BoundedImuDeque::pop_front(const okvis::Time& eraseUntil) {
 const okvis::ImuMeasurementDeque BoundedImuDeque::find(
     const okvis::Time& begin_time, const okvis::Time& end_time, bool pad) const {
   okvis::ImuMeasurementDeque result = getImuMeasurements(begin_time, end_time, this->imu_meas_, nullptr);
-  if (pad && result.front().timeStamp > begin_time) {
+  if (pad && !result.empty() && result.front().timeStamp > begin_time) {
     result.push_front(result.front());
     result.front().timeStamp = begin_time;
   }
-  if (pad && result.back().timeStamp < end_time) {
+  if (pad && !result.empty() && result.back().timeStamp < end_time) {
     result.push_back(result.back());
     result.back().timeStamp = end_time;
   }
@@ -76,17 +77,16 @@ okvis::ImuMeasurementDeque getImuMeasurements(
     const okvis::Time& imuDataBeginTime, const okvis::Time& imuDataEndTime,
     const okvis::ImuMeasurementDeque& imuMeasurements_,
     std::mutex* imuMeasurements_mutex_) {
-  // sanity checks:
-  // if end time is smaller than begin time, return empty queue.
-  // if begin time is larger than newest imu time, return empty queue.
-  if (imuDataEndTime < imuDataBeginTime ||
-      imuDataBeginTime > imuMeasurements_.back().timeStamp)
-    return okvis::ImuMeasurementDeque();
-
   std::unique_lock<std::mutex> lock =
       imuMeasurements_mutex_ == nullptr
           ? std::unique_lock<std::mutex>()
           : std::unique_lock<std::mutex>(*imuMeasurements_mutex_);
+  // Check the buffer while holding its lock, before accessing front/back.
+  // if end time is smaller than begin time, return empty queue.
+  // if begin time is larger than newest imu time, return empty queue.
+  if (imuMeasurements_.empty() || imuDataEndTime < imuDataBeginTime ||
+      imuDataBeginTime > imuMeasurements_.back().timeStamp)
+    return okvis::ImuMeasurementDeque();
 
   auto first_imu_package = std::lower_bound(
       imuMeasurements_.begin(), imuMeasurements_.end(),
@@ -115,7 +115,7 @@ int deleteImuMeasurements(const okvis::Time& eraseUntil,
       imuMeasurements_mutex_ == nullptr
           ? std::unique_lock<std::mutex>()
           : std::unique_lock<std::mutex>(*imuMeasurements_mutex_);
-  if (imuMeasurements_.front().timeStamp > eraseUntil) return 0;
+  if (imuMeasurements_.empty() || imuMeasurements_.front().timeStamp > eraseUntil) return 0;
 
   auto eraseEnd =
       std::lower_bound(imuMeasurements_.begin(), imuMeasurements_.end(),

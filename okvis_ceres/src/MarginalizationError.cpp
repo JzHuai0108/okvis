@@ -312,9 +312,18 @@ bool MarginalizationError::addResidualBlock(
   }
 
   // evaluate residual block
-  errorInterfacePtr->EvaluateWithMinimalJacobians(parametersRaw, residualsRaw,
+  const bool evaluationSucceeded = errorInterfacePtr->EvaluateWithMinimalJacobians(parametersRaw, residualsRaw,
                                                   jacobiansRaw,
                                                   jacobiansMinimalRaw);
+  delete[] parametersRaw;
+  delete[] jacobiansRaw;
+  delete[] jacobiansMinimalRaw;
+  OKVIS_ASSERT_TRUE(Exception, evaluationSucceeded && residualsEigen.allFinite(),
+      "Cannot marginalize failed/non-finite factor " << errorInterfacePtr->typeInfo());
+  for (size_t i = 0; i < parameters.size(); ++i) {
+    OKVIS_ASSERT_TRUE(Exception, jacobiansEigen[i].allFinite() && jacobiansMinimalEigen[i].allFinite(),
+        "Cannot marginalize non-finite Jacobian for " << errorInterfacePtr->typeInfo());
+  }
 
 
   // correct for loss function if applicable
@@ -430,11 +439,6 @@ bool MarginalizationError::addResidualBlock(
   if (!keep) {
     mapPtr_->removeResidualBlock(residualBlockId);
   }
-
-  // cleanup temporarily allocated stuff
-  delete[] parametersRaw;
-  delete[] jacobiansRaw;
-  delete[] jacobiansMinimalRaw;
 
   check();
 
